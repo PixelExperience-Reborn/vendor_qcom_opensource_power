@@ -3,3 +3,66 @@ cc_library_headers {
     vendor_available: true,
     export_include_dirs: ["."],
 }
+
+// Device options, set from the BoardConfig of a device:
+//   $(call soong_config_set,qti_power,tap_to_wake_node,/sys/.../node)
+//   $(call soong_config_set_bool,qti_power,interaction_boost,true)
+soong_config_module_type {
+    name: "qti_power_cc_defaults",
+    module_type: "cc_defaults",
+    config_namespace: "qti_power",
+    value_variables: ["tap_to_wake_node"],
+    bool_variables: ["interaction_boost"],
+    properties: ["cflags"],
+}
+
+qti_power_cc_defaults {
+    name: "qti_power_device_defaults",
+    soong_config_variables: {
+        tap_to_wake_node: {
+            cflags: ["-DTAP_TO_WAKE_NODE=\"%s\""],
+        },
+        interaction_boost: {
+            cflags: ["-DINTERACTION_BOOST"],
+        },
+    },
+}
+
+// AIDL power 3 service. Hints go to the Qualcomm perf HAL through
+// libqti-perfd-client (loaded at run time); targets without a board file
+// (taro and later) use power-common.c only.
+cc_binary {
+    name: "android.hardware.power-service-qti",
+    defaults: ["qti_power_device_defaults"],
+    vendor: true,
+    relative_install_path: "hw",
+    init_rc: ["android.hardware.power-service-qti.rc"],
+    vintf_fragments: ["power.xml"],
+    srcs: [
+        "power-common.c",
+        "metadata-parser.c",
+        "utils.c",
+        "list.c",
+        "hint-data.c",
+        "Power.cpp",
+        "main.cpp",
+        "PowerHintSession.cpp",
+    ],
+    shared_libs: [
+        "liblog",
+        "libcutils",
+        "libdl",
+        "libbase",
+        "libutils",
+        "libbinder_ndk",
+        "android.hardware.power-V3-ndk",
+    ],
+    header_libs: ["libhardware_headers"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-Wno-unused-parameter",
+        "-Wno-unused-variable",
+    ],
+}
