@@ -55,7 +55,7 @@ cc_binary {
         "libbase",
         "libutils",
         "libbinder_ndk",
-        "android.hardware.power-V3-ndk",
+        "android.hardware.power-V4-ndk",
     ],
     header_libs: ["libhardware_headers"],
     cflags: [

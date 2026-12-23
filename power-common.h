@@ -57,6 +57,9 @@ void power_hint(power_hint_t hint, void* data);
 bool is_expensive_rendering_supported();
 void set_expensive_rendering(bool enabled);
 void set_interactive(int on);
+/* The perf HAL scroll boost for ADPF hint sessions; returns its handle, or <= 0. */
+int process_frame_boost(int duration_ms);
+void release_frame_boost(int handle);
 
 #define ARRAY_SIZE(x) (sizeof((x)) / sizeof((x)[0]))
 #define CHECK_HANDLE(x) ((x) > 0)

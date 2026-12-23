@@ -96,6 +96,14 @@ bool release_boost(int boost_handle) {
     return false;
 }
 
+int process_frame_boost(int duration_ms) {
+    return process_boost(VENDOR_HINT_SCROLL_BOOST, duration_ms, SCROLL_VERTICAL);
+}
+
+void release_frame_boost(int handle) {
+    release_boost(handle);
+}
+
 int fb_idle_open(void) {
     int fd;
     int n = sizeof(fb_idle_paths) / sizeof(fb_idle_paths[0]);

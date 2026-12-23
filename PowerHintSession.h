@@ -7,18 +7,39 @@
 #define __POWERHINTSESSION__
 
 #include <aidl/android/hardware/power/BnPowerHintSession.h>
+#include <aidl/android/hardware/power/SessionHint.h>
 #include <aidl/android/hardware/power/WorkDuration.h>
 
-std::shared_ptr<aidl::android::hardware::power::IPowerHintSession> setPowerHintSession();
+#include <mutex>
+#include <vector>
+
+#include "adpf_boost.h"
+
+std::shared_ptr<aidl::android::hardware::power::IPowerHintSession> setPowerHintSession(
+        int64_t targetDurationNanos);
 int64_t getSessionPreferredRate();
 
+/*
+ * An ADPF hint session (android.hardware.power 4): FrameBoostPolicy in
+ * adpf_boost.h decides from the reports and hints when the session's work
+ * needs the perf HAL scroll boost, which all sessions share.
+ */
 class PowerHintSessionImpl : public aidl::android::hardware::power::BnPowerHintSession {
   public:
+    explicit PowerHintSessionImpl(int64_t targetDurationNanos);
+
     ndk::ScopedAStatus updateTargetWorkDuration(int64_t targetDurationNanos) override;
     ndk::ScopedAStatus reportActualWorkDuration(
             const std::vector<aidl::android::hardware::power::WorkDuration>& durations) override;
     ndk::ScopedAStatus pause() override;
     ndk::ScopedAStatus resume() override;
     ndk::ScopedAStatus close() override;
+    ndk::ScopedAStatus sendHint(aidl::android::hardware::power::SessionHint hint) override;
+    ndk::ScopedAStatus setThreads(const std::vector<int32_t>& threadIds) override;
+
+  private:
+    std::mutex mLock;
+    pe::power::FrameBoostPolicy mPolicy;
 };
+
 #endif /* __POWERHINTSESSION__ */
