@@ -35,6 +35,7 @@
 
 #include "Power.h"
 #include "PowerHintSession.h"
+#include "thermal_scene.h"
 
 #include <android-base/file.h>
 #include <android-base/logging.h>
@@ -44,6 +45,9 @@
 #include <android-base/logging.h>
 #include <android/binder_manager.h>
 #include <android/binder_process.h>
+
+#include <mutex>
+#include <string>
 
 using ::aidl::android::hardware::power::BnPower;
 using ::aidl::android::hardware::power::Boost;
@@ -68,6 +72,44 @@ void setInteractive(bool interactive) {
     set_interactive(interactive ? 1 : 0);
 }
 
+/*
+ * Scene of the thermal daemon (thermal_scene_node, thermal_scene_interactive
+ * and thermal_scene_idle of the BoardConfig): the interactive scene while the
+ * screen is on, the idle scene while it is off or dozing and while battery
+ * saver is on. See thermal_scene.h.
+ */
+#if defined(THERMAL_SCENE_NODE) || defined(THERMAL_SCENE_INTERACTIVE) || defined(THERMAL_SCENE_IDLE)
+#if !defined(THERMAL_SCENE_NODE) || !defined(THERMAL_SCENE_INTERACTIVE) || !defined(THERMAL_SCENE_IDLE)
+#error "thermal_scene_node, thermal_scene_interactive and thermal_scene_idle are set together"
+#endif
+#define PE_THERMAL_SCENE
+namespace {
+std::mutex gThermalSceneLock;
+pe::power::ThermalScenePolicy gThermalScene(THERMAL_SCENE_INTERACTIVE, THERMAL_SCENE_IDLE);
+
+// Called with gThermalSceneLock held, so that writes keep the order of the modes.
+void writeThermalScene(int scene) {
+    if (scene == pe::power::ThermalScenePolicy::kNoChange) return;
+    if (!::android::base::WriteStringToFile(std::to_string(scene), THERMAL_SCENE_NODE)) {
+        PLOG(ERROR) << "Could not write thermal scene " << scene << " to " << THERMAL_SCENE_NODE;
+        gThermalScene.Forget();
+        return;
+    }
+    LOG(INFO) << "Thermal scene " << scene;
+}
+
+void setThermalSceneInteractive(bool interactive) {
+    std::lock_guard<std::mutex> lock(gThermalSceneLock);
+    writeThermalScene(gThermalScene.SetInteractive(interactive));
+}
+
+void setThermalSceneLowPower(bool lowPower) {
+    std::lock_guard<std::mutex> lock(gThermalSceneLock);
+    writeThermalScene(gThermalScene.SetLowPower(lowPower));
+}
+}  // namespace
+#endif
+
 ndk::ScopedAStatus Power::setMode(Mode type, bool enabled) {
     LOG(INFO) << "Power setMode: " << static_cast<int32_t>(type) << " to: " << enabled;
 #ifdef MODE_EXT
@@ -76,6 +118,11 @@ ndk::ScopedAStatus Power::setMode(Mode type, bool enabled) {
     }
 #endif
     switch (type) {
+#ifdef PE_THERMAL_SCENE
+        case Mode::LOW_POWER:
+            setThermalSceneLowPower(enabled);
+            break;
+#endif
 #ifdef TAP_TO_WAKE_NODE
         case Mode::DOUBLE_TAP_TO_WAKE:
             ::android::base::WriteStringToFile(enabled ? "1" : "0", TAP_TO_WAKE_NODE, true);
@@ -83,7 +130,9 @@ ndk::ScopedAStatus Power::setMode(Mode type, bool enabled) {
 #else
         case Mode::DOUBLE_TAP_TO_WAKE:
 #endif
+#ifndef PE_THERMAL_SCENE
         case Mode::LOW_POWER:
+#endif
         case Mode::DEVICE_IDLE:
         case Mode::DISPLAY_INACTIVE:
         case Mode::AUDIO_STREAMING_LOW_LATENCY:
@@ -102,6 +151,9 @@ ndk::ScopedAStatus Power::setMode(Mode type, bool enabled) {
             break;
         case Mode::INTERACTIVE:
             setInteractive(enabled);
+#ifdef PE_THERMAL_SCENE
+            setThermalSceneInteractive(enabled);
+#endif
             break;
         case Mode::SUSTAINED_PERFORMANCE:
         case Mode::FIXED_PERFORMANCE:
@@ -131,6 +183,10 @@ ndk::ScopedAStatus Power::isModeSupported(Mode type, bool* _aidl_return) {
             break;
 #ifdef TAP_TO_WAKE_NODE
         case Mode::DOUBLE_TAP_TO_WAKE:
+#endif
+#ifdef PE_THERMAL_SCENE
+        // PowerManagerService sends battery saver only when it is supported.
+        case Mode::LOW_POWER:
 #endif
         case Mode::LAUNCH:
         case Mode::INTERACTIVE:

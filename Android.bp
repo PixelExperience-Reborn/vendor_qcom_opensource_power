@@ -7,11 +7,21 @@ cc_library_headers {
 // Device options, set from the BoardConfig of a device:
 //   $(call soong_config_set,qti_power,tap_to_wake_node,/sys/.../node)
 //   $(call soong_config_set_bool,qti_power,interaction_boost,true)
+//   Scene of a thermal daemon that reads it from a node (thermal_scene.h),
+//   all three or none:
+//   $(call soong_config_set,qti_power,thermal_scene_node,/sys/.../node)
+//   $(call soong_config_set,qti_power,thermal_scene_interactive,<scene>)
+//   $(call soong_config_set,qti_power,thermal_scene_idle,<scene>)
 soong_config_module_type {
     name: "qti_power_cc_defaults",
     module_type: "cc_defaults",
     config_namespace: "qti_power",
-    value_variables: ["tap_to_wake_node"],
+    value_variables: [
+        "tap_to_wake_node",
+        "thermal_scene_node",
+        "thermal_scene_interactive",
+        "thermal_scene_idle",
+    ],
     bool_variables: ["interaction_boost"],
     properties: ["cflags"],
 }
@@ -21,6 +31,15 @@ qti_power_cc_defaults {
     soong_config_variables: {
         tap_to_wake_node: {
             cflags: ["-DTAP_TO_WAKE_NODE=\"%s\""],
+        },
+        thermal_scene_node: {
+            cflags: ["-DTHERMAL_SCENE_NODE=\"%s\""],
+        },
+        thermal_scene_interactive: {
+            cflags: ["-DTHERMAL_SCENE_INTERACTIVE=%s"],
+        },
+        thermal_scene_idle: {
+            cflags: ["-DTHERMAL_SCENE_IDLE=%s"],
         },
         interaction_boost: {
             cflags: ["-DINTERACTION_BOOST"],
